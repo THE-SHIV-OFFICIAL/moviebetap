@@ -1,0 +1,452 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>ʙᴇᴛᴀ ʙᴏᴛs | {{file_name}}</title>
+    <link rel="stylesheet" href="https://biisal.github.io/Resources/StreamCSS.css">
+    <link rel="stylesheet" href="https://biisal.github.io/Resources/playerCss.css">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Josefin+Sans:wght@500;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.2/css/all.min.css"
+        integrity="sha512-z3gLpd7yknf1YoNbCzqRKc4qyor8gaKU1qmn+CShxbuBusANI9QpRohGBreCFkKxLhei6S9CQXFEbbKuqLg0DA=="
+        crossorigin="anonymous" referrerpolicy="no-referrer" />
+    <style>
+        /* Hardware-accelerated video rendering & zero-jank UI */
+        #player {
+            width: 100%;
+            max-height: 78vh;
+            background: #000;
+            border-radius: 10px;
+            transform: translateZ(0);
+            will-change: transform;
+        }
+        .plyr {
+            border-radius: 10px;
+            overflow: hidden;
+            box-shadow: 0 8px 30px rgba(0, 0, 0, .45);
+        }
+        #bufBadge {
+            display: none;
+            margin: 8px 0;
+            padding: 6px 12px;
+            border-radius: 8px;
+            background: rgba(255, 255, 255, .1);
+            font-size: .85rem;
+            text-align: center;
+        }
+        .downloadBtn button, .links a {
+            will-change: auto !important;
+        }
+    </style>
+</head>
+
+<body>
+    <nav>
+        <div class="nleft">
+            <a href="https://t.me/betabot_hub">
+                <h3 id="heading" style="z-index: 100;">Bᴇᴛᴀ Bᴏᴛs</h3>
+            </a>
+        </div>
+        <div class="nryt">
+            <a class="home-btn" href="#main" onclick="toggleWidthnav(this)">Home</a>
+            <a href="#sec1" class="about-btn" onclick="toggleWidthnav(this)">About</a>
+        </div>
+    </nav>
+    <center>
+        <div class="about-nav">
+            <a href="#sec1" class="wlcm" onclick="toggleWidth(this)">Welcome</a>
+            <a href="#sec2" class="abt-chnl" onclick="toggleWidth(this)">Channels</a>
+            <a href="#sec3" class="bot-btn" onclick="toggleWidth(this); bot_btn_clicked()">Bots</a>
+            <a href="#sec4" class="contact-btn" onclick="toggleWidth(this)">Let's Talk</a>
+        </div>
+    </center>
+
+    <div class="outer">
+        <div class="inner">
+            <div class="main" id="main">
+                <video id="player" class="player" src="{{file_url}}" {% if poster or backdrop %}poster="{{ backdrop or poster }}" {% endif %}preload="auto" playsinline controls width="100%"></video>
+                <div id="bufBadge">⏳ Buffering…</div>
+                {% if aac_enabled %}
+                <div id="soundFix" style="{% if not audio_hint %}display:none;{% endif %}margin:12px 0;padding:12px 14px;border-radius:12px;background:rgba(255,193,7,.12);border:1px solid rgba(255,193,7,.45);font-size:.92rem;line-height:1.5">
+                    <b>🔊 Sound</b>
+                    <span id="soundMsg">Is file ki audio check ho rahi hai…</span>
+                    <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:10px">
+                        <button id="fixBtn" type="button" style="padding:8px 14px;border-radius:8px;border:0;font-weight:700;cursor:pointer">🔊 Fix sound (AAC)</button>
+                        <label style="display:flex;gap:6px;align-items:center">Audio
+                            <select id="audioTrack" style="padding:6px;border-radius:6px;max-width:220px;color:#111">
+                                <option value="0">Track 1</option><option value="1">Track 2</option><option value="2">Track 3</option><option value="3">Track 4</option>
+                            </select>
+                        </label>
+                        <button id="origBtn" type="button" style="display:none;padding:8px 14px;border-radius:8px;border:0;cursor:pointer">↩ Original</button>
+                    </div>
+                    <div id="aacSeekBox" style="display:none;margin-top:10px">
+                        <div style="display:flex;gap:8px;align-items:center">
+                            <button id="aacBack" type="button" style="padding:6px 10px;border-radius:8px;border:0;cursor:pointer">⏪ 10s</button>
+                            <input id="aacSeek" type="range" min="0" max="0" value="0" step="1" style="flex:1;min-width:0">
+                            <button id="aacFwd" type="button" style="padding:6px 10px;border-radius:8px;border:0;cursor:pointer">10s ⏩</button>
+                        </div>
+                        <div style="display:flex;justify-content:space-between;opacity:.8"><span id="aacCur">0:00</span><span id="aacDur">0:00</span></div>
+                    </div>
+                    <div style="margin-top:8px;opacity:.8">Ya neeche diye VLC / MX Player button se dekho — wahan har audio chalti hai.</div>
+                </div>
+                <script>
+                (function () {
+                    var v = document.getElementById('player'), box = document.getElementById('soundFix');
+                    var msg = document.getElementById('soundMsg'), sel = document.getElementById('audioTrack');
+                    var bufBadge = document.getElementById('bufBadge');
+                    var ORIG = {{ file_url|tojson }}, AAC = {{ aac_url|tojson }}, PROBE = {{ probe_url|tojson }};
+                    var HINT = {{ audio_hint|tojson }};
+                    var mode = false,
+                        off = 0,
+                        pos = 0,
+                        total = 0,
+                        wantFix = false,
+                        available = true,
+                        retries = 0, triedAuto = false, probed = false, lastUiTick = 0;
+                    var seek = document.getElementById('aacSeek'), cur = document.getElementById('aacCur'), dur = document.getElementById('aacDur');
+                    var seekBox = document.getElementById('aacSeekBox'), origBtn = document.getElementById('origBtn');
+
+                    function fmt(t) {
+                        t = Math.max(0, Math.floor(t));
+                        var h = Math.floor(t / 3600), m = Math.floor(t % 3600 / 60), s = t % 60;
+                        return (h ? h + ':' + String(m).padStart(2, '0') : m) + ':' + String(s).padStart(2, '0');
+                    }
+                    function say(t) { msg.textContent = t; box.style.display = 'block'; }
+                    function noAudio() {
+                        if ('webkitAudioDecodedByteCount' in v) return v.webkitAudioDecodedByteCount === 0;
+                        if ('mozHasAudio' in v) return v.mozHasAudio === false;
+                        if (v.audioTracks) return v.audioTracks.length === 0;
+                        return false;
+                    }
+                    function showSeek() {
+                        if (total > 0) { seek.max = Math.floor(total); dur.textContent = fmt(total); seekBox.style.display = ''; }
+                    }
+                    function load(t, play) {
+                        off = Math.max(0, Math.floor(t)); pos = off;
+                        if (total > 0 && off >= total - 1) off = pos = Math.max(0, Math.floor(total) - 5);
+                        v.src = AAC + '&a=' + sel.value + '&t=' + off;
+                        v.load();
+                        seek.value = off; cur.textContent = fmt(off);
+                        if (play !== false) { var p = v.play(); if (p && p.catch) p.catch(function () {}); }
+                    }
+                    function startFix(t, why) {
+                        mode = true; wantFix = false;
+                        origBtn.style.display = '';
+                        say(why || 'Sound fix ON — awaaz ab aani chahiye. Aage/peeche jaane ke liye neeche wala slider use karo.');
+                        showSeek();
+                        load(t);
+                    }
+                    function backToOriginal(t, text) {
+                        mode = false; off = 0; retries = 0;
+                        seekBox.style.display = 'none'; origBtn.style.display = 'none';
+                        v.src = ORIG; v.load();
+                        if (t > 0) {
+                            var set = function () { v.removeEventListener('loadedmetadata', set); try { v.currentTime = t; } catch (e) {} };
+                            v.addEventListener('loadedmetadata', set);
+                        }
+                        if (text) say(text);
+                    }
+                    try { v.muted = false; if (!(v.volume > 0)) v.volume = 1; } catch (e) {}
+
+                    // Show lightweight buffering indicator only when actually waiting
+                    v.addEventListener('waiting', function () { if (bufBadge) bufBadge.style.display = 'block'; });
+                    v.addEventListener('stalled', function () { if (bufBadge) bufBadge.style.display = 'block'; });
+                    v.addEventListener('playing', function () { if (bufBadge) bufBadge.style.display = 'none'; });
+                    v.addEventListener('canplay', function () { if (bufBadge) bufBadge.style.display = 'none'; });
+
+                    // Defer probe slightly so it doesn't fight the video player for the first bytes
+                    function probe() {
+                        if (!window.fetch || probed) return;
+                        probed = true;
+                        fetch(PROBE).then(function (r) { return r.ok ? r.json() : null; }).then(function (j) {
+                            if (!j) { if (!HINT) box.style.display = 'none'; else say('Agar awaaz na aaye to "Fix sound" dabao.'); return; }
+                            available = !!j.sound_fix_available;
+                            if (j.duration > 0) { total = j.duration; if (mode) showSeek(); }
+                            if (j.audio && j.audio.length) {
+                                var keep = sel.value; sel.innerHTML = '';
+                                j.audio.forEach(function (a) {
+                                    var o = document.createElement('option'); o.value = a.index; o.textContent = (a.index + 1) + '. ' + a.label; sel.appendChild(o);
+                                });
+                                if (+keep < j.audio.length) sel.value = keep;
+                            }
+                            if (!available) {
+                                document.getElementById('fixBtn').style.display = 'none';
+                                if (j.sound_fix || HINT) say('Is file ki audio browser me nahi chalti. Neeche VLC / MX Player se dekho.');
+                                return;
+                            }
+                            if (j.sound_fix) {
+                                if (mode) return;
+                                wantFix = true;
+                                say('Is file ki audio (' + (j.audio[0].label || 'DDP / AC3 / DTS') + ') browser nahi chala sakta — play dabate hi sound fix apne aap chalu ho jayega.');
+                                if (!v.paused) startFix(v.currentTime);
+                            } else if (j.audio && j.audio.length > 1) {
+                                say('Is file me ' + j.audio.length + ' audio hain. Doosri bhasha sunni ho to audio chuno aur "Fix sound" dabao.');
+                            } else if (!mode) {
+                                box.style.display = 'none';
+                            }
+                        }).catch(function () { if (HINT) say('Agar awaaz na aaye to "Fix sound" dabao.'); else if (!mode) box.style.display = 'none'; });
+                    }
+                    setTimeout(probe, HINT ? 400 : 1800);
+
+                    v.addEventListener('loadedmetadata', function () {
+                        if (!mode && isFinite(v.duration) && v.duration > 0 && !total) total = v.duration;
+                    });
+                    v.addEventListener('play', function () { if (wantFix && !mode) startFix(v.currentTime); });
+                    v.addEventListener('playing', function () {
+                        if (mode) return;
+                        setTimeout(function () {
+                            if (mode || v.paused || v.muted || !noAudio() || !available || triedAuto) return;
+                            triedAuto = true;
+                            startFix(v.currentTime, 'Is video ki awaaz browser me nahi chal rahi thi — sound fix apne aap chalu kar diya.');
+                        }, 2500);
+                    });
+                    document.getElementById('fixBtn').onclick = function () { retries = 0; startFix(mode ? pos : v.currentTime); };
+                    sel.onchange = function () { if (mode) { retries = 0; load(pos); } };
+                    origBtn.onclick = function () { backToOriginal(pos, 'Original video chal raha hai.'); var p = v.play(); if (p && p.catch) p.catch(function () {}); };
+                    seek.onchange = function () { if (mode) { retries = 0; load(+seek.value); } };
+                    document.getElementById('aacBack').onclick = function () { if (mode) load(pos - 10); };
+                    document.getElementById('aacFwd').onclick = function () { if (mode) load(pos + 10); };
+
+                    // Throttled timeupdate so DOM isn't repainted excessively during playback
+                    v.addEventListener('timeupdate', function () {
+                        if (!mode) { pos = v.currentTime; return; }
+                        var now = Date.now();
+                        if (now - lastUiTick < 500) return;
+                        lastUiTick = now;
+                        pos = off + v.currentTime;
+                        cur.textContent = fmt(pos);
+                        if (v.currentTime > 5) retries = 0;
+                        if (document.activeElement !== seek) seek.value = Math.floor(pos);
+                    });
+                    v.addEventListener('ended', function () {
+                        if (mode && total > 0 && pos < total - 20 && retries < 3) { retries++; load(pos); }
+                    });
+                    v.addEventListener('error', function () {
+                        if (bufBadge) bufBadge.style.display = 'none';
+                        if (mode) {
+                            if (retries < 3) { retries++; var at = pos; setTimeout(function () { if (mode) load(at); }, 1500 * retries); return; }
+                            backToOriginal(pos, '⚠️ Sound fix chal nahi paya (server busy ya is file ka format). Neeche VLC / MX Player se dekho.');
+                        } else if (available && !triedAuto && v.src && v.src.indexOf('/aac/') < 0) {
+                            triedAuto = true;
+                            startFix(pos, 'Ye browser is file ko seedha nahi chala sakta — converted stream chalu kar diya.');
+                        }
+                    });
+                })();
+                </script>
+                {% endif %}
+                {% if poster %}
+                <div class="movie-info" style="display:flex;gap:14px;align-items:flex-start;margin:14px 0;padding:12px;border-radius:12px;background:rgba(255,255,255,.06)">
+                    <img src="{{ poster }}" alt="{{ movie_title }}" loading="lazy" style="width:110px;border-radius:8px;flex:none">
+                    <div>
+                        <h3 style="margin:0 0 6px">{{ movie_title }}{% if movie_year %} ({{ movie_year }}){% endif %}</h3>
+                        {% if movie_rating %}<p style="margin:0 0 6px">⭐ {{ movie_rating }}/10</p>{% endif %}
+                        {% if movie_overview %}<p style="margin:0;opacity:.85;font-size:.9rem">{{ movie_overview }}</p>{% endif %}
+                    </div>
+                </div>
+                {% endif %}
+                <div class="file-name">
+                    <h4>File name : </h4>
+                    <br>
+                    <p id="myDiv">{{file_name}}</p>
+                </div>
+                <div class="downloadBtn">
+                    <button onclick="vlc_player()"><img src="https://i.postimg.cc/15TQ4y7B/vlc.png" alt="">watch in VLC PLAYER</button>
+                    <button onclick="mx_player()"><img src="https://i.postimg.cc/sx4Msv4T/mx.png" alt="">watch in MX PLAYER</button>
+                    <button onclick="playit_player()"><img src="https://i.postimg.cc/RVGWYJFF/playit.png" alt="">watch in PLAYit PLAYER</button>
+                    <button onclick="km_player()"><img src="https://i.postimg.cc/wT9tFQ9Z/km.png" alt="">watch in KM PLAYER</button>
+                    <button onclick="s_player()"><img src="https://i.postimg.cc/XYJr6NGg/s.png" alt="">watch in S PLAYER</button>
+                    <button onclick="hd_player()"><img src="https://i.postimg.cc/rFT43LNh/hd.png" alt="">watch in HD PLAYER(4K)</button>
+                    <button onclick="bisalDownload()"><img style="height: 35px;" src="https://i.postimg.cc/Zncc9YLq/Pngtree-download-icon-3581467.png" alt="">download video</button>
+                </div>
+            </div>
+            <div class="abt">
+                <div class="about">
+                    <div class="about-dets">
+                        <div class="abt-sec" id="sec1" style="padding: 160px 30px;">
+                            <h1 style="text-align: center;">WELCOME TO OUR <Span>STREAMING</Span> PAGE</h1>
+                            <p style="text-align: center; line-height: 2;word-spacing: 2px;  letter-spacing: 0.8px;">
+                                We're thrilled to have <span>you</span> here. Get ready for an amazing <span>experience</span> filled with <span>entertainment</span>, <span>fun</span>, and <span>surprises</span>. Grab your snacks, sit back, and <span>enjoy</span> the show!
+                            </p>
+                        </div>
+                        <div class="abt-sec" id="sec2">
+                            <h1>OUR ALL <span>CHANNELS</span> LIST</h1>
+                            <div class="links chnl-link">
+                                <a href="https://t.me/ftmmovieskiduniya"><button>Update Channel</button></a>
+                                <a href="https://t.me/ftmmoviesworldofficial"><button>Movie Request Group</button></a>
+                                <a href="https://t.me/betabot_hub"><button>YouTube Channel</button></a>
+                            </div>
+                        </div>
+                        <div class="abt-sec" id="sec3">
+                            <h1>OUR <span>BOTS</span> LIST</h1>
+                            <div class="links bot-link">
+                                <a href="https://t.me/ftmbotzx-filter-bot"><button>Infinity Movies Hub</button></a>
+                            </div>
+                        </div>
+                        <div class="abt-sec" id="sec4">
+                            <p style="text-align: center;">We Can Talk For Your Support And You Can Report Through Telegram</p>
+                            <div class="links contact">
+                                <a href="https://t.me/ftmbotzx_adminbot"><button>Contact Us</button></a>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+        <footer>
+            <div class="mid">
+                <h1 class="mid-text">VISIT <a href="#sec3" onclick="bot_btn_clicked()"><span>OUR BOTS LIST</span></a> FOR MORE INFO</h1>
+            </div>
+            <div class="last-text">
+                <p style="font-weight: 500;">
+                    Welcome To Our Online Streaming Platform! Our Website Allows Users To Generate Streamable Links For Various Files Using Telegram Bots. Please Note That We Are Not Responsible For The Content Shared Or Streamed Through Our Service. Users Are Encouraged To Respect Copyright Laws And Adhere To Our Community Guidelines. Enjoy Easy, Hassle-Free File Streaming.
+                </p>
+            </div>
+            <center>
+                <div class="movie-cont">
+                    <a href="https://t.me/ftmmoviesworldofficial">
+                        <div class="movieSug">
+                            <div class="movieDets"></div>
+                            <div class="movieimg"><img src="" loading="lazy" alt=""></div>
+                        </div>
+                    </a>
+                    <div class="low-width-movie-dets">
+                        <div class="movieStsBar">
+                            <div class="movieDets-mini"></div>
+                        </div>
+                    </div>
+                    <button class="ranMovBtn" onclick="getDets()">Get More Movies Suggestion</button>
+                </div>
+            </center>
+            <center>
+                <div class="copyright">
+                    <h5 class="text-center">Copyright © 2025 <a href="https://t.me/betabot_hub"><span style="font-weight: 700;">Bᴇᴛᴀ Bᴏᴛs</span></a>. All Rights Reserved.</h5>
+                    <div class="icons">
+                        <a href="https://t.me/betabot_hub"><i class="fa-brands fa-telegram fa-lg"></i></a>
+                    </div>
+                    <h4 style="font-weight: 700;">This Page Is Made By <a href="https://t.me/betabot_hub"><span>Bᴇᴛᴀ Bᴏᴛs</span></a></h4>
+                </div>
+            </center>
+        </footer>
+    </div>
+</body>
+
+<script src="https://cdn.plyr.io/3.6.9/plyr.js"></script>
+<script>
+async function getDets() {
+    let randPage = Math.floor(1 + Math.random() * 50);
+    const apiKey = '6abcb6bb99fb77f33c37016a28866ed2';
+    let apiArr = [
+        `https://api.themoviedb.org/3/movie/popular?api_key=${apiKey}&language=en-US&page=${randPage}`,
+        `https://api.themoviedb.org/3/trending/movie/day?api_key=${apiKey}&language=en-US&page=${randPage}`,
+        `https://api.themoviedb.org/3/movie/now_playing?api_key=${apiKey}&language=en-US&page=${randPage}`
+    ];
+    let apiUrl = apiArr[Math.floor(Math.random() * apiArr.length)];
+    let movieCont = document.querySelector('.movieSug');
+    let img = document.querySelector('.movieimg img');
+    let movieDets = document.querySelector('.movieDets');
+    let movieDetsMini = document.querySelector('.movieDets-mini');
+    try {
+        let data = await fetch(apiUrl);
+        let resData = await data.json();
+        if (!resData || !resData.results || !resData.results.length) return;
+        let movie = resData.results[Math.floor(Math.random() * resData.results.length)];
+        movieDets.innerHTML = `
+            <h3>Must-see blockbuster film!</h3>
+            <h4><span>Title:</span> ${movie.title || ''}</h4>
+            <h4><span>Overview:</span> ${movie.overview || ''}</h4>
+            <h4><span>Release Date:</span> ${movie.release_date || ''}</h4>
+            <h4><span>Vote Average:</span> ${movie.vote_average || ''}</h4>`;
+        movieDetsMini.innerHTML = `
+            <h3><span>Title:</span> ${movie.title || ''}</h3>
+            <h3><span>Release Date:</span> ${movie.release_date || ''}</h3>
+            <h3><span>Vote Average:</span> ${movie.vote_average || ''}</h3>`;
+        if (movie.poster_path) img.src = `https://image.tmdb.org/t/p/w500${movie.poster_path}`;
+        if (movie.backdrop_path) movieCont.style.backgroundImage = `url(https://image.tmdb.org/t/p/w780${movie.backdrop_path})`;
+    } catch (e) {}
+}
+
+let homeBtn = document.querySelector(".home-btn");
+let abtBtn = document.querySelector(".about-btn");
+let dldBtn_outer = document.querySelector(".downloadBtn");
+let file_name = document.querySelector(".file-name");
+let about_nav = document.querySelector(".about-nav");
+let bot_btn = document.querySelector('.bot-btn');
+let footer = document.querySelector('footer');
+
+homeBtn.classList.add('active');
+
+abtBtn.addEventListener("click", () => {
+    dldBtn_outer.style.display = "none";
+    file_name.style.display = "none";
+    footer.style.display = "none";
+    about_nav.style.display = "block";
+});
+
+homeBtn.addEventListener("click", () => {
+    dldBtn_outer.style.display = "flex";
+    file_name.style.display = "block";
+    footer.style.display = "block";
+    about_nav.style.display = "none";
+    window.location.href = "#main";
+});
+
+function bot_btn_clicked() {
+    dldBtn_outer.style.display = "none";
+    file_name.style.display = "none";
+    footer.style.display = "none";
+    about_nav.style.display = "block";
+    document.querySelectorAll('.nryt a, .about-nav a').forEach(a => a.classList.remove('active'));
+    abtBtn.classList.add('active');
+    bot_btn.classList.add('active');
+}
+
+function toggleWidth(element) {
+    document.querySelectorAll('.about-nav a').forEach(a => a.classList.remove('active'));
+    element.classList.add('active');
+}
+
+function toggleWidthnav(element) {
+    document.querySelectorAll('.nryt a, .about-nav a').forEach(a => a.classList.remove('active'));
+    element.classList.add('active');
+    var wlcm = document.querySelector(".wlcm");
+    if (wlcm) wlcm.classList.add('active');
+}
+
+var div = document.getElementById('myDiv');
+if (div && div.textContent.length > 300) {
+    div.textContent = div.textContent.slice(0, 300) + "....";
+}
+
+// Single, lightweight Plyr player attached ONLY to #player (fixed double .player bug)
+const controls = [
+    'play-large', 'rewind', 'play', 'fast-forward', 'progress',
+    'current-time', 'duration', 'mute', 'volume', 'captions',
+    'settings', 'pip', 'airplay', 'download', 'fullscreen'
+];
+try {
+    if (window.Plyr) {
+        new Plyr('#player', {
+            controls,
+            muted: false,
+            seekTime: 10,
+            storage: { enabled: true, key: 'beta_player' }
+        });
+    }
+} catch (e) {}
+
+const videolink = window.location.href;
+const bisallink = videolink.replace("/watch/", "/");
+
+function vlc_player() { window.location.href = `vlc://${bisallink}`; }
+function mx_player() { window.location.href = `intent:${bisallink}#Intent;package=com.mxtech.videoplayer.ad;end`; }
+function playit_player() { window.location.href = `playit://playerv2/video?url=${bisallink}`; }
+function s_player() { window.location.href = `intent:${bisallink}#Intent;action=com.young.simple.player.playback_online;package=com.young.simple.player;end`; }
+function km_player() { window.location.href = `intent:${bisallink}#Intent;package=com.kmplayer;end`; }
+function hd_player() { window.location.href = `intent:${bisallink}#Intent;package=uplayer.video.player;end`; }
+function bisalDownload() { window.location.href = bisallink; }
+</script>
+
+</html>
